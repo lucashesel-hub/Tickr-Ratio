@@ -4,7 +4,7 @@ import pandas as pd
 import streamlit as st
 import yfinance as yf
 
-st.set_page_config(page_title="Tickr Ratio", page_icon="📊", layout="wide")
+st.set_page_config(page_title="Tickr Ratio", layout="wide")
 
 # ---------- Tommelfingerregler: (øvre grænse, label, tolkning) ----------
 GROWTH = [(0, "Faldende", "Negativ vækst."), (.05, "Lav", "Under 5 % vækst."),
@@ -235,59 +235,97 @@ def load(sym):
 
 
 # ---------- Design ----------
-COLORS = ["#0E7C86", "#E07A1F", "#6D4AC4"]  # én farve pr. selskab
+COLORS = ["#5EC4FF", "#FFB86B", "#D0A9FF"]  # én farve pr. selskab
+EXPL = {
+    "P/E": "Markedsværdi / nettoresultat: hvor mange års overskud du betaler for aktien.",
+    "Forward P/E": "Kurs / forventet overskud pr. aktie de næste 12 måneder.",
+    "P/S": "Markedsværdi / omsætning.",
+    "EV/EBITDA": "Virksomhedsværdi (markedsværdi + nettogæld) / EBITDA.",
+    "Omsætningsvækst (seneste år)": "Ændring i omsætning fra forrige til seneste regnskabsår.",
+    "Forventet omsætningsvækst (i år)": "Analytikernes forventede omsætningsvækst i indeværende år.",
+    "Forventet omsætningsvækst (næste år)": "Analytikernes forventede omsætningsvækst næste år.",
+    "Overskudsvækst (seneste år)": "Ændring i nettoresultat fra forrige til seneste regnskabsår.",
+    "Forventet EPS-vækst (i år)": "Analytikernes forventede vækst i overskud pr. aktie i indeværende år.",
+    "Forventet EPS-vækst (næste år)": "Analytikernes forventede vækst i overskud pr. aktie næste år.",
+    "Bruttomargin": "Bruttoresultat / omsætning.",
+    "Nettomargin": "Nettoresultat / omsætning.",
+    "EBITDA-margin": "EBITDA / omsætning.",
+    "ROE": "Nettoresultat / egenkapital: afkast på ejernes penge.",
+    "NIBD/EBITDA": "Nettorentebærende gæld / EBITDA: hvor mange år indtjeningen skal bruges på gælden.",
+    "Soliditetsgrad": "Egenkapital / samlede aktiver.",
+}
 CSS = """
 <style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
+:root{--bg:#0A1A2F;--sf:#10253F;--sf2:#15304F;--ln:#1E3A5C;--h:#F5F8FC;--tx:#A9B6C6;--mu:#7F90A3;--pr:#3B82F6}
+.stApp{background:var(--bg)}
+header[data-testid="stHeader"]{background:transparent}
 footer{visibility:hidden}
-.block-container{max-width:1100px;padding-top:1.5rem}
-.hero{background:linear-gradient(120deg,#12263A 0%,#0E7C86 100%);border-radius:16px;padding:26px 30px;margin-bottom:22px}
-.hero .t{color:#fff;font-size:2rem;font-weight:700;line-height:1.1;margin:0}
-.hero .s{color:#CFE6EA;margin:6px 0 0;font-size:1rem}
-.lbl{font-weight:600;font-size:.9rem;padding-left:8px;margin-bottom:4px;border-left:4px solid}
-.wrap{overflow-x:auto;margin-bottom:18px}
-.tbl{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border:1px solid #DCE4EB;border-radius:12px;overflow:hidden;color:#12263A;font-size:.92rem}
-.tbl th{background:#EEF3F7;text-align:left;padding:10px 12px;font-weight:700;white-space:nowrap}
-.tbl td{padding:9px 12px;border-top:1px solid #E6EDF2;vertical-align:middle}
-.tbl tr.g td{background:#12263A;color:#fff;font-weight:700;border-top:0;padding:8px 12px}
-.tbl td.m{font-weight:600}
-.tbl td.r{color:#5B6B7A;font-size:.8rem}
-.v{font-weight:700;margin-right:6px;white-space:nowrap}
-.pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.75rem;font-weight:700;white-space:nowrap}
-.pill.ok{background:#DDF3E8;color:#14623F}.pill.wa{background:#FBEBCB;color:#7A5206}
-.pill.bad{background:#F8DADD;color:#9B2C38}.pill.n{background:#E1ECF5;color:#2C5878}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin-bottom:12px}
-.card{background:#fff;border:1px solid #DCE4EB;border-radius:12px;padding:14px 16px;color:#12263A}
-.card .n{font-weight:600;color:#5B6B7A;font-size:.85rem}
-.card .big{font-size:1.7rem;font-weight:700;margin:2px 0 6px}
-.card p{margin:8px 0 0;font-size:.88rem}
-.seg{display:flex;gap:4px;margin-top:8px}
-.seg i{flex:1;height:6px;border-radius:3px;background:#DCE4EB}
-.seg i.ok{background:#1E8E5A}.seg i.wa{background:#D9961A}.seg i.bad{background:#C8434F}.seg i.n{background:#4F86AE}
-.note{color:#5B6B7A;font-size:.82rem;margin-top:8px}
+.stApp,.stApp p,.stApp label,.stApp li,.stApp td,.stApp th,.stApp button,.stApp input,.stApp h1,.stApp h2,.stApp h3,.stApp h4{font-family:Inter,system-ui,sans-serif}
+.stApp p,.stApp li,.stApp label{color:var(--tx)}
+.block-container{max-width:1100px;padding-top:2.2rem}
+.hero{margin:0 0 28px}
+.hero .t{color:var(--h);font-size:2.8rem;font-weight:600;letter-spacing:-.02em;line-height:1.1}
+.hero .s{color:var(--tx);font-size:1.05rem;margin-top:8px}
+.h2{color:var(--h);font-size:1.6rem;font-weight:600;letter-spacing:-.01em;margin:34px 0 14px}
+.lbl{color:var(--h);font-weight:600;font-size:.95rem;padding-left:10px;margin-bottom:6px;border-left:3px solid}
+div[data-testid="stTextInputRootElement"]{background:var(--sf);border:1px solid var(--ln);border-radius:8px}
+div[data-testid="stTextInputRootElement"] input{color:var(--h);padding:.7rem .8rem}
+button[data-testid="stBaseButton-pills"],button[data-testid="stBaseButton-pillsActive"]{border:0;border-radius:8px;padding:.6rem 1.2rem;min-height:0;font-weight:500;box-shadow:none}
+button[data-testid="stBaseButton-pills"]{background:var(--sf2);color:var(--tx)}
+button[data-testid="stBaseButton-pills"]:hover{background:#1B3B60;color:var(--h)}
+button[data-testid="stBaseButton-pillsActive"]{background:var(--pr);color:#fff;font-weight:600}
+button[data-testid^="stBaseButton-pills"] *{color:inherit}
+.wrap{overflow-x:auto}
+.tbl{width:100%;border-collapse:collapse;min-width:640px}
+.tbl th,.tbl td{padding:13px 14px;text-align:left;vertical-align:middle}
+.tbl td{border-bottom:1px solid var(--ln)}
+.tbl th{padding-bottom:6px}
+.tbl th.rt{color:var(--mu);font-weight:500;font-size:.8rem}
+.chip{display:inline-block;padding:9px 20px;border-radius:8px;color:var(--bg);font-weight:600;font-size:.95rem}
+.tbl tr.g td{border:0;padding:34px 14px 8px;color:var(--h);font-size:1.2rem;font-weight:600;letter-spacing:-.01em}
+.tbl td.m{width:27%;color:#D5DEE8;font-size:.95rem}
+.q{display:inline-block;margin-left:8px;width:16px;height:16px;line-height:16px;text-align:center;border-radius:50%;background:var(--sf2);color:var(--mu);font-size:.65rem;cursor:help}
+.num{font-size:1.12rem;font-weight:600}
+.tag{display:block;margin-top:3px;font-size:.75rem;color:var(--mu)}
+.tag::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:6px;vertical-align:middle;background:currentColor}
+.tag.ok{color:#4ADE80}.tag.wa{color:#FBBF24}.tag.bad{color:#F87171}.tag.n{color:#7DA7D9}
+.tbl td.r{color:var(--mu);font-size:.8rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.card{background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:18px 20px}
+.card .n{color:var(--mu);font-size:.85rem}
+.card .big{color:var(--h);font-size:1.8rem;font-weight:600;letter-spacing:-.02em;margin:4px 0 2px}
+.card p{margin:10px 0 0;font-size:.9rem;line-height:1.5;color:var(--tx)}
+.seg{display:flex;gap:4px;margin-top:10px}
+.seg i{flex:1;height:5px;border-radius:3px;background:var(--ln)}
+.seg i.ok{background:#4ADE80}.seg i.wa{background:#FBBF24}.seg i.bad{background:#F87171}.seg i.n{background:#7DA7D9}
+.note{color:var(--mu);font-size:.82rem;margin-top:22px;max-width:80ch}
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
 esc = html.escape
 
 
-def pill(name, v):
+def tag(name, v):
     label = band(name, v)[0]
-    return f'<span class="pill {tone(name, label)}">{esc(label)}</span>'
+    return f'<span class="tag {tone(name, label)}">{esc(label)}</span>'
 
 
 def table_html(data):
     n = len(data)
-    h = "<tr><th></th>" + "".join(
-        f'<th style="border-bottom:3px solid {COLORS[i]}">{esc(s)}</th>' for i, s in enumerate(data)) + "<th>Tommelfingerregel</th></tr>"
+    h = "<tr><th></th>" + "".join(f'<th><span class="chip" style="background:{COLORS[i]}">{esc(s)}</span></th>'
+                                   for i, s in enumerate(data)) + '<th class="rt">Typisk niveau</th></tr>'
     rows = ""
     for g, names in GROUPS.items():
         rows += f'<tr class="g"><td colspan="{n + 2}">{g}</td></tr>'
         for k in names:
             cells = ""
-            for d in data.values():
+            for i, d in enumerate(data.values()):
                 v = d["m"].get(k)
-                cells += "<td>–</td>" if v is None else f'<td><span class="v">{fmt(k, v)}</span>{pill(k, v)}</td>'
-            rows += f'<tr><td class="m">{k}</td>{cells}<td class="r">{esc(rule_text(k))}</td></tr>'
+                cells += ('<td><span class="num" style="color:var(--mu)">–</span></td>' if v is None else
+                          f'<td><span class="num" style="color:{COLORS[i]}">{fmt(k, v)}</span>{tag(k, v)}</td>')
+            rows += (f'<tr><td class="m">{k}<span class="q" title="{esc(EXPL[k])}">?</span></td>{cells}'
+                     f'<td class="r">{esc(rule_text(k))}</td></tr>')
     return f'<div class="wrap"><table class="tbl">{h}{rows}</table></div>'
 
 
@@ -299,14 +337,14 @@ def cards_html(m):
         label, text = band(k, v)
         t, idx = tone(k, label), band_idx(k, v)
         seg = "".join(f'<i class="{t if i == idx else ""}"></i>' for i in range(len(BANDS[k])))
-        out += (f'<div class="card"><div class="n">{k}</div><div class="big">{fmt(k, v)}</div>'
-                f'{pill(k, v)}<div class="seg">{seg}</div><p>{esc(text)}</p></div>')
+        out += (f'<div class="card"><div class="n">{k}</div><div class="big">{fmt(k, v)}</div>{tag(k, v)}'
+                f'<div class="seg">{seg}</div><p>{esc(text)}</p></div>')
     return f'<div class="cards">{out}</div>'
 
 
 # ---------- Brugerflade ----------
-st.markdown('<div class="hero"><p class="t">Tickr Ratio</p>'
-            '<p class="s">Sammenlign selskaber og få nøgletallene forklaret på almindeligt sprog.</p></div>',
+st.markdown('<div class="hero"><div class="t">Tickr Ratio</div>'
+            '<div class="s">Sammenlign selskaber og få nøgletallene forklaret på almindeligt sprog.</div></div>',
             unsafe_allow_html=True)
 
 cols = st.columns(3)
@@ -319,8 +357,10 @@ for i, c in enumerate(cols):
                           placeholder=["fx Novo Nordisk", "fx DSV", "fx NOVO-B.CO"][i])
         if q:
             hits = search(q) or [(q.upper(), "Direkte ticker", "")]
-            s = st.radio("Vælg", hits, key=f"s{i}", label_visibility="collapsed",
-                         format_func=lambda h: f"{h[0]}  {h[1]} {h[2]}".strip())[0]
+            opts = [h[0] for h in hits]
+            lab = {h[0]: f"{h[0]}  {h[1]}".strip() for h in hits}
+            s = st.pills("Vælg", opts, selection_mode="single", default=opts[0], key=f"s{i}",
+                         format_func=lambda x, lab=lab: lab[x], label_visibility="collapsed") or opts[0]
             if s not in syms:
                 syms.append(s)
 if not syms:
@@ -344,18 +384,18 @@ tab1, tab2 = st.tabs(["Nøgletal", "Grafer"])
 
 with tab1:
     st.markdown(table_html(data), unsafe_allow_html=True)
-    st.markdown("#### Tolkning")
+    st.markdown('<div class="h2">Tolkning</div>', unsafe_allow_html=True)
     pick = st.pills("Selskab", list(data), selection_mode="single", default=list(data)[0],
                     key="pick", label_visibility="collapsed") or list(data)[0]
-    st.markdown(f"**{esc(data[pick]['name'])}**")
-    st.markdown(cards_html(data[pick]["m"]), unsafe_allow_html=True)
+    st.markdown(f'<div class="lbl" style="border-color:{cmap[pick]};margin-top:16px">{esc(data[pick]["name"])}</div>'
+                f'{cards_html(data[pick]["m"])}', unsafe_allow_html=True)
     st.markdown('<div class="note">Data fra Yahoo Finance via yfinance. Gæld inkluderer typisk leasing. Forventninger er '
                 'analytikerestimater og kan mangle for mindre selskaber. Tolkningerne er generelle tommelfingerregler, '
                 'og branchen betyder meget. Tjek altid mod årsrapporten. Ikke investeringsrådgivning.</div>',
                 unsafe_allow_html=True)
 
 with tab2:
-    st.markdown("#### Kursudvikling (indekseret til 100)")
+    st.markdown('<div class="h2">Kursudvikling</div>', unsafe_allow_html=True)
     per = st.pills("Periode", ["1 år", "5 år", "Maks"], selection_mode="single", default="1 år",
                    key="per", label_visibility="collapsed") or "1 år"
     px = pd.concat({s: d["price"] for s, d in data.items() if len(d["price"])}, axis=1).sort_index().ffill()
@@ -365,10 +405,11 @@ with tab2:
             px = px[px.index >= px.index.max() - pd.Timedelta(days=days)]
         px = px.apply(lambda c: c / c.dropna().iloc[0] * 100)
         st.line_chart(px, color=[cmap[c] for c in px.columns])
+        st.caption("Indekseret til 100 ved periodens start.")
     else:
         st.caption("Ingen kursdata fundet.")
 
-    st.markdown("#### Udvikling pr. år")
+    st.markdown('<div class="h2">Udvikling pr. år</div>', unsafe_allow_html=True)
     what = st.pills("Vis", ["Omsætning", "Nettoresultat", "EBITDA", "Bruttomargin", "Nettomargin", "EBITDA-margin"],
                     selection_mode="single", default="Omsætning", key="what", label_visibility="collapsed") or "Omsætning"
     ratio = {"Bruttomargin": ("Bruttoresultat", "Omsætning"), "Nettomargin": ("Nettoresultat", "Omsætning"),
