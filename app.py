@@ -396,11 +396,11 @@ with tab1:
 
 with tab2:
     st.markdown('<div class="h2">Kursudvikling</div>', unsafe_allow_html=True)
-    per = st.pills("Periode", ["1 år", "5 år", "Maks"], selection_mode="single", default="1 år",
-                   key="per", label_visibility="collapsed") or "1 år"
+    per = st.pills("Periode", ["1 år", "5 år", "10 år", "Maks"], selection_mode="single", default="10 år",
+                   key="per", label_visibility="collapsed") or "10 år"
     px = pd.concat({s: d["price"] for s, d in data.items() if len(d["price"])}, axis=1).sort_index().ffill()
     if not px.empty:
-        days = {"1 år": 365, "5 år": 5 * 365}.get(per)
+        days = {"1 år": 365, "5 år": 5 * 365, "10 år": 10 * 365}.get(per)
         if days:
             px = px[px.index >= px.index.max() - pd.Timedelta(days=days)]
         px = px.apply(lambda c: c / c.dropna().iloc[0] * 100)
@@ -426,6 +426,7 @@ with tab2:
     if ser:
         chart = pd.DataFrame(ser).sort_index()
         (st.line_chart if what in ratio else st.bar_chart)(chart, color=[cmap[c] for c in chart.columns])
-        st.caption("Procent." if what in ratio else "Mio. i selskabets regnskabsvaluta, så tal er ikke direkte sammenlignelige på tværs af valutaer.")
+        st.caption(("Procent." if what in ratio else "Mio. i selskabets regnskabsvaluta, så tal er ikke direkte sammenlignelige på tværs af valutaer.")
+                   + " Yahoo Finance leverer typisk kun de seneste 4 regnskabsår.")
     else:
         st.caption("Ingen regnskabsdata fundet.")
