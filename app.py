@@ -1,3 +1,5 @@
+import html
+
 import pandas as pd
 import streamlit as st
 import yfinance as yf
@@ -76,6 +78,22 @@ def rule_text(name):
     return " · ".join(out)
 
 
+def tone(name, label):
+    if name in GROUPS["Vækst"]:
+        return {"Faldende": "bad", "Lav": "wa", "Middel": "n", "Høj": "ok"}[label]
+    if name in GROUPS["Værdiansættelse"]:
+        return {"Lav": "n", "Middel": "n", "Høj": "wa"}[label]
+    if name == "NIBD/EBITDA":
+        return {"Nettokasse": "ok", "Lav gæld": "ok", "Moderat gæld": "wa", "Høj gæld": "bad"}[label]
+    if name == "Soliditetsgrad" and label == "Lav":
+        return "bad"
+    return {"Lav": "wa", "Svagt": "bad", "Middel": "n", "Høj": "ok", "Stærkt": "ok"}[label]
+
+
+def band_idx(name, x):
+    return next((i for i, b in enumerate(BANDS[name]) if x < b[0]), len(BANDS[name]) - 1)
+
+
 # ---------- Data ----------
 def _val(df, names):
     """Første tal i rækken (nyeste år først), springer NaN over."""
@@ -141,7 +159,7 @@ def _margin(a, num, den):
 def search(q):
     try:
         return [(r["symbol"], r.get("longname") or r.get("shortname") or "", r.get("exchDisp", ""))
-                for r in yf.Search(q, max_results=8).quotes if r.get("quoteType") == "EQUITY"]
+                for r in yf.Search(q, max_results=5).quotes if r.get("quoteType") == "EQUITY"]
     except Exception:
         return []
 
@@ -216,20 +234,93 @@ def load(sym):
             "annual": a, "price": h, "notes": notes}
 
 
+# ---------- Design ----------
+COLORS = ["#0E7C86", "#E07A1F", "#6D4AC4"]  # én farve pr. selskab
+CSS = """
+<style>
+footer{visibility:hidden}
+.block-container{max-width:1100px;padding-top:1.5rem}
+.hero{background:linear-gradient(120deg,#12263A 0%,#0E7C86 100%);border-radius:16px;padding:26px 30px;margin-bottom:22px}
+.hero .t{color:#fff;font-size:2rem;font-weight:700;line-height:1.1;margin:0}
+.hero .s{color:#CFE6EA;margin:6px 0 0;font-size:1rem}
+.lbl{font-weight:600;font-size:.9rem;padding-left:8px;margin-bottom:4px;border-left:4px solid}
+.wrap{overflow-x:auto;margin-bottom:18px}
+.tbl{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border:1px solid #DCE4EB;border-radius:12px;overflow:hidden;color:#12263A;font-size:.92rem}
+.tbl th{background:#EEF3F7;text-align:left;padding:10px 12px;font-weight:700;white-space:nowrap}
+.tbl td{padding:9px 12px;border-top:1px solid #E6EDF2;vertical-align:middle}
+.tbl tr.g td{background:#12263A;color:#fff;font-weight:700;border-top:0;padding:8px 12px}
+.tbl td.m{font-weight:600}
+.tbl td.r{color:#5B6B7A;font-size:.8rem}
+.v{font-weight:700;margin-right:6px;white-space:nowrap}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.75rem;font-weight:700;white-space:nowrap}
+.pill.ok{background:#DDF3E8;color:#14623F}.pill.wa{background:#FBEBCB;color:#7A5206}
+.pill.bad{background:#F8DADD;color:#9B2C38}.pill.n{background:#E1ECF5;color:#2C5878}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin-bottom:12px}
+.card{background:#fff;border:1px solid #DCE4EB;border-radius:12px;padding:14px 16px;color:#12263A}
+.card .n{font-weight:600;color:#5B6B7A;font-size:.85rem}
+.card .big{font-size:1.7rem;font-weight:700;margin:2px 0 6px}
+.card p{margin:8px 0 0;font-size:.88rem}
+.seg{display:flex;gap:4px;margin-top:8px}
+.seg i{flex:1;height:6px;border-radius:3px;background:#DCE4EB}
+.seg i.ok{background:#1E8E5A}.seg i.wa{background:#D9961A}.seg i.bad{background:#C8434F}.seg i.n{background:#4F86AE}
+.note{color:#5B6B7A;font-size:.82rem;margin-top:8px}
+</style>
+"""
+st.markdown(CSS, unsafe_allow_html=True)
+esc = html.escape
+
+
+def pill(name, v):
+    label = band(name, v)[0]
+    return f'<span class="pill {tone(name, label)}">{esc(label)}</span>'
+
+
+def table_html(data):
+    n = len(data)
+    h = "<tr><th></th>" + "".join(
+        f'<th style="border-bottom:3px solid {COLORS[i]}">{esc(s)}</th>' for i, s in enumerate(data)) + "<th>Tommelfingerregel</th></tr>"
+    rows = ""
+    for g, names in GROUPS.items():
+        rows += f'<tr class="g"><td colspan="{n + 2}">{g}</td></tr>'
+        for k in names:
+            cells = ""
+            for d in data.values():
+                v = d["m"].get(k)
+                cells += "<td>–</td>" if v is None else f'<td><span class="v">{fmt(k, v)}</span>{pill(k, v)}</td>'
+            rows += f'<tr><td class="m">{k}</td>{cells}<td class="r">{esc(rule_text(k))}</td></tr>'
+    return f'<div class="wrap"><table class="tbl">{h}{rows}</table></div>'
+
+
+def cards_html(m):
+    out = ""
+    for k, v in m.items():
+        if v is None:
+            continue
+        label, text = band(k, v)
+        t, idx = tone(k, label), band_idx(k, v)
+        seg = "".join(f'<i class="{t if i == idx else ""}"></i>' for i in range(len(BANDS[k])))
+        out += (f'<div class="card"><div class="n">{k}</div><div class="big">{fmt(k, v)}</div>'
+                f'{pill(k, v)}<div class="seg">{seg}</div><p>{esc(text)}</p></div>')
+    return f'<div class="cards">{out}</div>'
+
+
 # ---------- Brugerflade ----------
-st.title("Tickr Ratio")
-st.caption("Skriv op til tre selskaber (navn eller ticker) og sammenlign deres nøgletal og udvikling.")
+st.markdown('<div class="hero"><p class="t">Tickr Ratio</p>'
+            '<p class="s">Sammenlign selskaber og få nøgletallene forklaret på almindeligt sprog.</p></div>',
+            unsafe_allow_html=True)
 
 cols = st.columns(3)
 syms = []
 for i, c in enumerate(cols):
     with c:
-        q = st.text_input(f"Selskab {i + 1}" + ("" if i == 0 else " (valgfri)"), key=f"q{i}",
+        st.markdown(f'<div class="lbl" style="border-color:{COLORS[i]}">Selskab {i + 1}'
+                    f'{"" if i == 0 else " (valgfri)"}</div>', unsafe_allow_html=True)
+        q = st.text_input(f"Selskab {i + 1}", key=f"q{i}", label_visibility="collapsed",
                           placeholder=["fx Novo Nordisk", "fx DSV", "fx NOVO-B.CO"][i])
         if q:
             hits = search(q) or [(q.upper(), "Direkte ticker", "")]
-            s = st.selectbox("Vælg", hits, key=f"s{i}", label_visibility="collapsed",
-                             format_func=lambda h: f"{h[0]}  {h[1]} {h[2]}")[0]
+            s = st.radio("Vælg", hits, key=f"s{i}", label_visibility="collapsed",
+                         format_func=lambda h: f"{h[0]}  {h[1]} {h[2]}".strip())[0]
             if s not in syms:
                 syms.append(s)
 if not syms:
@@ -244,6 +335,7 @@ for s in syms:
         st.error(f"Kunne ikke hente data for {s}: {e}")
 if not data:
     st.stop()
+cmap = {s: COLORS[i] for i, s in enumerate(data)}
 for s, d in data.items():
     for n in d["notes"]:
         st.info(f"{s}: {n}")
@@ -251,39 +343,34 @@ for s, d in data.items():
 tab1, tab2 = st.tabs(["Nøgletal", "Grafer"])
 
 with tab1:
-    for g, names in GROUPS.items():
-        st.markdown(f"**{g}**")
-        df = pd.DataFrame({s: [f"{fmt(k, d['m'][k])} ({band(k, d['m'][k])[0]})" if d["m"].get(k) is not None else "–"
-                               for k in names] for s, d in data.items()}, index=names)
-        df["Tommelfingerregel"] = [rule_text(k) for k in names]
-        st.table(df)
-    st.markdown("**Tolkning**")
-    pick = st.selectbox("Se tolkning for", list(data), format_func=lambda s: f"{data[s]['name']} ({s})")
-    shown = {k: v for k, v in data[pick]["m"].items() if v is not None}
-    c2 = st.columns(2)
-    for i, (k, v) in enumerate(shown.items()):
-        label, text = band(k, v)
-        with c2[i % 2].container(border=True):
-            st.metric(k, fmt(k, v))
-            st.markdown(f"**{label}**. {text}")
-    st.caption("Data fra Yahoo Finance via yfinance. Gæld inkluderer typisk leasing. Forventninger er analytikerestimater og kan mangle "
-               "for mindre selskaber. Tolkningerne er generelle tommelfingerregler, og branchen betyder meget. "
-               "Tjek altid mod årsrapporten. Ikke investeringsrådgivning.")
+    st.markdown(table_html(data), unsafe_allow_html=True)
+    st.markdown("#### Tolkning")
+    pick = st.pills("Selskab", list(data), selection_mode="single", default=list(data)[0],
+                    key="pick", label_visibility="collapsed") or list(data)[0]
+    st.markdown(f"**{esc(data[pick]['name'])}**")
+    st.markdown(cards_html(data[pick]["m"]), unsafe_allow_html=True)
+    st.markdown('<div class="note">Data fra Yahoo Finance via yfinance. Gæld inkluderer typisk leasing. Forventninger er '
+                'analytikerestimater og kan mangle for mindre selskaber. Tolkningerne er generelle tommelfingerregler, '
+                'og branchen betyder meget. Tjek altid mod årsrapporten. Ikke investeringsrådgivning.</div>',
+                unsafe_allow_html=True)
 
 with tab2:
-    st.markdown("**Kursudvikling (indekseret til 100)**")
-    per = st.radio("Periode", ["1 år", "5 år", "Maks"], horizontal=True)
+    st.markdown("#### Kursudvikling (indekseret til 100)")
+    per = st.pills("Periode", ["1 år", "5 år", "Maks"], selection_mode="single", default="1 år",
+                   key="per", label_visibility="collapsed") or "1 år"
     px = pd.concat({s: d["price"] for s, d in data.items() if len(d["price"])}, axis=1).sort_index().ffill()
     if not px.empty:
         days = {"1 år": 365, "5 år": 5 * 365}.get(per)
         if days:
             px = px[px.index >= px.index.max() - pd.Timedelta(days=days)]
-        st.line_chart(px.apply(lambda c: c / c.dropna().iloc[0] * 100))
+        px = px.apply(lambda c: c / c.dropna().iloc[0] * 100)
+        st.line_chart(px, color=[cmap[c] for c in px.columns])
     else:
         st.caption("Ingen kursdata fundet.")
 
-    st.markdown("**Udvikling pr. år**")
-    what = st.selectbox("Vis", ["Omsætning", "Nettoresultat", "EBITDA", "Bruttomargin", "Nettomargin", "EBITDA-margin"])
+    st.markdown("#### Udvikling pr. år")
+    what = st.pills("Vis", ["Omsætning", "Nettoresultat", "EBITDA", "Bruttomargin", "Nettomargin", "EBITDA-margin"],
+                    selection_mode="single", default="Omsætning", key="what", label_visibility="collapsed") or "Omsætning"
     ratio = {"Bruttomargin": ("Bruttoresultat", "Omsætning"), "Nettomargin": ("Nettoresultat", "Omsætning"),
              "EBITDA-margin": ("EBITDA", "Omsætning")}
     ser = {}
@@ -297,7 +384,7 @@ with tab2:
             ser[s] = a[what] / 1e6
     if ser:
         chart = pd.DataFrame(ser).sort_index()
-        (st.line_chart if what in ratio else st.bar_chart)(chart)
+        (st.line_chart if what in ratio else st.bar_chart)(chart, color=[cmap[c] for c in chart.columns])
         st.caption("Procent." if what in ratio else "Mio. i selskabets regnskabsvaluta, så tal er ikke direkte sammenlignelige på tværs af valutaer.")
     else:
         st.caption("Ingen regnskabsdata fundet.")
